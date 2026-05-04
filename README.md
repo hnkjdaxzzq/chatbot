@@ -8,6 +8,7 @@
 - **✂️ 自动历史裁剪**：使用 `trim_messages` 智能裁剪历史，避免上下文过长
 - **💾 历史持久化**：使用自定义 `FileChatMessageHistory` 将对话历史保存到本地 JSON 文件
 - **⚡ 流式输出**：实时显示 AI 回复，提升用户体验
+- **💭 思考提示**：在等待 LLM 响应时显示动态提示语，缓解用户等待焦虑
 - **🔧 简单配置**：支持环境变量配置 API Key 和自定义 API 地址
 
 ## 📋 环境要求
@@ -98,18 +99,23 @@ python main.py
 
 ### 基本对话
 
-启动程序后，直接输入文本即可开始对话：
+启动程序后，直接输入文本即可开始对话。在等待 AI 响应时，你会看到动态的思考提示：
 
 ```
 👤 你: 你好！
+🤖 AI: 📝 正在组织语言...
 🤖 AI: 你好！很高兴见到你。有什么我可以帮助你的吗？
 
 👤 你: 我叫小明
-🤖 AI: 你好小明！很高兴认识你。有什么我可以帮助你的吗？
+🤖 AI: 💭 让我想想...
+🤖 AI: 你好小明！很高兴认识你。
 
 👤 你: 还记得我的名字吗？
-🤖 AI: 当然记得，你叫小明！有什么我可以帮你的吗？
+🤖 AI: ✨ 正在生成回复...
+🤖 AI: 当然记得，你叫小明！
 ```
+
+思考提示会在 AI 开始回复时自动消失，然后显示流式回复内容。
 
 ### 内置命令
 
@@ -199,6 +205,23 @@ for chunk in chain.stream(
 ):
     print(chunk.content, end="", flush=True)
 ```
+
+### 5. 思考提示 (ThinkingIndicator)
+
+在等待 LLM 响应时显示动态提示语，缓解用户等待焦虑：
+
+```python
+thinking = ThinkingIndicator(interval=0.8)
+thinking.start()  # 启动思考提示
+
+for chunk in chain.stream(...):
+    if not thinking_started and content:
+        thinking.stop(clear=True)  # 收到内容后停止提示
+        print("🤖 AI: ", end="", flush=True)
+    # 输出内容...
+```
+
+提示语会循环显示，收到 AI 回复后自动清除并显示实际内容。
 
 ## ⚙️ 自定义配置
 

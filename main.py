@@ -11,12 +11,15 @@ LangChain 命令行多轮对话机器人
 """
 
 import os
+import sys
 
 # 加载 .env 文件中的环境变量
 from dotenv import load_dotenv
 load_dotenv()
 import json
 import atexit
+import time
+import threading
 from pathlib import Path
 from typing import Optional
 from getpass import getpass
@@ -41,6 +44,73 @@ HISTORY_FILE = Path("chat_history.json")
 MAX_HISTORY_MESSAGES = 10
 # 系统提示词
 SYSTEM_PROMPT = "你是一个友好、 helpful 的 AI 助手，能够进行多轮对话。"
+
+
+class ThinkingIndicator:
+    """
+    思考指示器
+    在 LLM 接口返回消息前显示等待提示，缓解用户等待焦虑
+    """
+
+    # 等待提示语列表
+    WAITING_MESSAGES = [
+        "🤔 正在思考中",
+        "📝 正在组织语言",
+        "💭 让我想想",
+        "🔍 正在查找相关信息",
+        "✨ 正在生成回复",
+        "⏳ 稍等一下",
+        "🧠 正在处理你的问题",
+    ]
+
+    def __init__(self, interval: float = 0.5):
+        self.interval = interval
+        self._stop_event = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self._message_index = 0
+
+    def _animate(self) -> None:
+        """动画循环"""
+        # 显示初始提示
+        message = self.WAITING_MESSAGES[0]
+        sys.stdout.write(f"\r🤖 AI: {message}...")
+        sys.stdout.flush()
+
+        while not self._stop_event.is_set():
+            # 等待一段时间
+            if self._stop_event.wait(self.interval):
+                break
+
+            # 切换到下一个提示语
+            self._message_index = (self._message_index + 1) % len(self.WAITING_MESSAGES)
+            message = self.WAITING_MESSAGES[self._message_index]
+            sys.stdout.write(f"\r🤖 AI: {message}...   ")
+            sys.stdout.flush()
+
+    def start(self) -> None:
+        """开始显示等待提示"""
+        self._stop_event.clear()
+        self._message_index = 0
+        self._thread = threading.Thread(target=self._animate, daemon=True)
+        self._thread.start()
+
+    def stop(self, clear: bool = True) -> None:
+        """停止显示等待提示"""
+        self._stop_event.set()
+        if self._thread:
+            self._thread.join(timeout=0.1)
+        if clear:
+            # 清除等待提示
+            sys.stdout.write("\r" + " " * 50 + "\r")
+            sys.stdout.flush()
+
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.stop()
+        return False
 
 
 class FileChatMessageHistory(BaseChatMessageHistory):
@@ -154,7 +224,7 @@ def create_chat_chain() -> RunnableWithMessageHistory:
     base_url = os.environ.get("OPENAI_BASE_URL")
 
     # 创建 LLM
-    llm_kwargs = {"model": "gpt-3.5-turbo"}
+    llm_kwargs = {"model": os.environ.get("OPENAI_MODEL", "gpt-3.5-turbo")}
     if base_url:
         llm_kwargs["base_url"] = base_url
 
@@ -220,6 +290,7 @@ def print_welcome() -> None:
     print("  • 自动历史裁剪")
     print("  • 本地文件持久化")
     print("  • 流式输出")
+    print("  • 思考提示动画")
     print("\n命令：")
     print("  /clear - 清空当前会话历史")
     print("  /history - 查看当前会话历史")
@@ -300,21 +371,39 @@ def chat_loop() -> None:
             trim_session_history(session_id, MAX_HISTORY_MESSAGES)
 
             # 流式输出 AI 回复
-            print("🤖 AI: ", end="", flush=True)
             full_response = ""
+            thinking = ThinkingIndicator(interval=0.8)
+            thinking_started = False
 
             try:
+                # 启动思考指示器
+                thinking.start()
+
                 for chunk in chain.stream(
                     {"input": user_input},
                     config={"configurable": {"session_id": session_id}},
                 ):
                     content = chunk.content if hasattr(chunk, "content") else str(chunk)
-                    print(content, end="", flush=True)
+
+                    # 第一次收到内容时，停止等待提示并开始输出
+                    if not thinking_started and content:
+                        thinking.stop(clear=True)
+                        print("🤖 AI: ", end="", flush=True)
+                        thinking_started = True
+
+                    if thinking_started:
+                        print(content, end="", flush=True)
                     full_response += content
+
+                # 如果一直没收到内容（异常情况）
+                if not thinking_started:
+                    thinking.stop(clear=True)
+                    print("🤖 AI: ", end="", flush=True)
 
                 print()  # 换行
 
             except Exception as e:
+                thinking.stop(clear=True)
                 print(f"\n❌ 生成回复时出错: {e}")
                 continue
 
