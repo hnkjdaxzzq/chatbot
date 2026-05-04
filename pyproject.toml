@@ -1,0 +1,16 @@
+[project]
+name = "chatbot"
+version = "0.1.0"
+description = "一个基于 LangChain 的命令行多轮对话机器人，支持记忆、历史裁剪和流式输出"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "langchain>=0.3.0",
+    "langchain-openai>=0.2.0",
+]
+
+[project.scripts]
+chatbot = "main:main"
+
+[tool.uv]
+dev-dependencies = []
