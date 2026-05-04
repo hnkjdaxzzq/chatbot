@@ -44,7 +44,23 @@ pip install langchain langchain-openai
 
 ### 3. 配置 API Key
 
-**方式一：环境变量（推荐）**
+**方式一：.env 文件（推荐）**
+
+```bash
+# 复制示例文件
+cp .env.example .env
+
+# 编辑 .env 文件，填入你的 API Key
+```
+
+`.env` 文件内容示例：
+
+```env
+OPENAI_API_KEY=sk-your-api-key-here
+OPENAI_BASE_URL=https://api.openai.com/v1  # 可选
+```
+
+**方式二：环境变量**
 
 ```bash
 # Linux/macOS
@@ -54,9 +70,9 @@ export OPENAI_API_KEY="your-api-key-here"
 $env:OPENAI_API_KEY="your-api-key-here"
 ```
 
-**方式二：运行时输入**
+**方式三：运行时输入**
 
-如果不设置环境变量，程序启动时会提示输入 API Key。
+如果未配置环境变量或 .env 文件，程序启动时会提示输入 API Key。
 
 **可选：自定义 API 地址**
 

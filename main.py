@@ -7,9 +7,14 @@ LangChain 命令行多轮对话机器人
 - 自动裁剪历史（trim_messages）
 - 历史持久化到本地文件
 - 流式输出（stream）
+- 支持 .env 文件配置
 """
 
 import os
+
+# 加载 .env 文件中的环境变量
+from dotenv import load_dotenv
+load_dotenv()
 import json
 import atexit
 from pathlib import Path
